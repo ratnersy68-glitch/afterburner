@@ -2,6 +2,8 @@
 
 *Two pilots. One sky. One winner.* Browser fighter-jet game (Three.js, TypeScript, Vite).
 
+**Play:** https://ratnersy68-glitch.github.io/afterburner/
+
 ## Run
 
 ```bash
@@ -52,7 +54,7 @@ strict sandbox with no mouse capture or fullscreen.
 | 4 | Colyseus server, 1v1, private rooms, rematch | Done locally; not yet tried between two computers or over the internet |
 | 5 | Main menu, hangar, HUD, audio, transitions | Done; sound not yet judged by ear |
 | 6 | Maps, ranked play, leaderboards, progression, customization | Done, except Squadron (2v2/4v4) and new aircraft (all supplied models are in use); new maps not yet measured for frame rate |
-| 7 | Optimization, deployment, Google Sites | Ready to deploy: server limits, embed fallbacks, deployment files and guide, smoke test; production build rehearsed locally. Not yet deployed, not yet tried inside a real Google Sites page or on a Chromebook |
+| 7 | Optimization, deployment, Google Sites | Deployed: game on GitHub Pages, match server on Render; smoke test and a live online match pass. Not yet tried inside a real Google Sites page, on a Chromebook, or between two separate computers |
 
 ## Presentation
 

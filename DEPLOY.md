@@ -1,5 +1,11 @@
 # Deploying AFTERBURNER
 
+**Live now:** game https://ratnersy68-glitch.github.io/afterburner/ · match server
+`wss://afterburner-g51o.onrender.com` (Render, free plan). The allowed game address is set in both
+`Dockerfile` and `render.yaml`; change both if the game moves. Setting `ALLOWED_ORIGINS` in Render's
+dashboard did not reach the running server during the first deployment, which is why the address
+is built into the image. A dashboard value still overrides it once the server is redeployed.
+
 There are two pieces, plus the Google Sites page:
 
 | Piece | What it is | Where it goes (free) |
