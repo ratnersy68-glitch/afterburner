@@ -14,6 +14,8 @@ RUN npm run server:build
 FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567 DATA_FILE=/data/pilots.json
+# only this game site may use the server; a value set on the host (e.g. Render) overrides it
+ENV ALLOWED_ORIGINS=https://ratnersy68-glitch.github.io
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --from=build /app/dist-server ./dist-server
