@@ -7,6 +7,6 @@ services:
     plan: free
     healthCheckPath: /__healthcheck
     envVars:
-      # the address of the game site, e.g. https://yourname.github.io (no path, no trailing slash)
+      # the address of the game site (no path, no trailing slash); change it if the game moves
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://ratnersy68-glitch.github.io
