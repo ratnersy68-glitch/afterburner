@@ -4,7 +4,8 @@ import { CombatWorld, MAX_REWIND } from '../shared/combat';
 import { FIXED_DT } from '../shared/flight';
 import { MAP_IDS } from '../shared/terrain';
 import { rankFor, rate } from '../shared/progression';
-import { isPilotId, store } from './store';
+import { store } from './store';
+import { accounts } from './accounts';
 import { guard } from './guard';
 import {
   CODE_ALPHABET, CODE_LENGTH, COUNTDOWN_SECONDS, DEFAULT_RULES, encodeEvent, encodeFighter, encodeFlares,
@@ -18,9 +19,16 @@ const AFTERMATH = 2.5;
 const MAX_QUEUE = 8;
 const STALE_AFTER = 30; // ticks without input before triggers are released
 
+/** Who a connection belongs to, settled at matchmaking. */
+interface Pilot {
+  address: string | undefined;
+  id: string;
+  username: string;
+}
+
 interface Seat {
   sessionId: string;
-  pilot: string | null; // guest id for ranked records
+  pilot: string; // account id
   loadout: Loadout;
   ready: boolean;
   connected: boolean;
@@ -52,7 +60,7 @@ export class MatchRoom extends Room {
    * Runs on every matchmaking request, before a seat is reserved: refuses other
    * sites and anyone opening rooms faster than a person could.
    */
-  static async onAuth(_token: string | undefined, _options: unknown, context: AuthContext): Promise<{ address: string | undefined }> {
+  static async onAuth(_token: string | undefined, options: { token?: unknown } | undefined, context: AuthContext): Promise<Pilot> {
     const g = guard();
     // browsers always send Origin; only non-browser clients can leave it out
     const origin = context.headers.get('origin');
@@ -64,7 +72,10 @@ export class MatchRoom extends Room {
     if (url.includes('/create/') && !g.take('create', address, o.createPerMinute)) {
       throw new ServerError(429, 'Too many rooms opened from your network. Wait a minute and try again.');
     }
-    return { address };
+    // every pilot and spectator is logged in
+    const account = await accounts().session(options?.token);
+    if (!account) throw new ServerError(401, 'Log in to play online.');
+    return { address, id: account.id, username: account.username };
   }
 
   private counted = false;
@@ -96,7 +107,7 @@ export class MatchRoom extends Room {
     this.onMessage('loadout', (client, msg) => {
       const seat = this.seatOf(client);
       if (!seat || this.phase !== 'lobby') return;
-      seat.loadout = sanitizeLoadout(msg, seat.loadout.name);
+      seat.loadout = { ...sanitizeLoadout(msg, seat.loadout.name), name: seat.loadout.name };
       seat.ready = false;
       this.sendInfo();
     });
@@ -146,16 +157,17 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client: Client, options: Record<string, unknown>): void {
-    const address = (client.auth as { address?: string } | undefined)?.address;
-    if (!guard().connect(address)) throw new ServerError(429, 'Too many connections from your network.');
-    client.userData = { address };
+    const pilot = client.auth as Pilot;
+    if (!guard().connect(pilot.address)) throw new ServerError(429, 'Too many connections from your network.');
+    client.userData = { address: pilot.address };
     const free = this.seats.findIndex((s) => !s);
     const spectate = this.isPrivate && (options?.spectate === true || free < 0);
     if (!spectate && free >= 0) {
       this.seats[free] = {
         sessionId: client.sessionId,
-        pilot: isPilotId(options?.pilot) ? options.pilot : null,
-        loadout: sanitizeLoadout(options, `Pilot ${free + 1}`),
+        pilot: pilot.id,
+        // the name others see is always the account's username
+        loadout: { ...sanitizeLoadout(options, pilot.username), name: pilot.username },
         ready: false,
         connected: true,
         rematch: false,
@@ -166,6 +178,8 @@ export class MatchRoom extends Room {
       };
       // a newcomer replaces an opponent who left: back to the lobby
       if (this.phase === 'finished') this.toLobby();
+      // have the ranked record ready by the time the match ends
+      if (!this.isPrivate) store().load(pilot.id, pilot.username).catch((err) => console.error('could not load a ranked record:', err.message));
     }
     this.sendInfo();
   }
@@ -370,7 +384,10 @@ export class MatchRoom extends Room {
     const [a, b] = this.seats;
     if (!a?.pilot || !b?.pilot || a.pilot === b.pilot) return null;
     const db = store();
-    const records = [db.get(a.pilot, a.loadout.name), db.get(b.pilot, b.loadout.name)];
+    const ra = db.cached(a.pilot);
+    const rb = db.cached(b.pilot);
+    if (!ra || !rb) return null; // the database was unreachable: play on, unrated
+    const records = [ra, rb];
     const before = records.map((r) => r.rating);
     const scoreA = result.winner === 0 ? 1 : result.winner === 1 ? 0 : 0.5;
     const after = rate(records[0], records[1], scoreA);
@@ -388,7 +405,8 @@ export class MatchRoom extends Room {
       r.updated = Date.now();
       return { before: before[slot], after: r.rating, rank: rankFor(r.rating, r.matches), matches: r.matches };
     });
-    db.touch();
+    db.save(a.pilot);
+    db.save(b.pilot);
     return changes;
   }
 

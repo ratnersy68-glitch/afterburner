@@ -8,28 +8,23 @@ import { BANNERS, DECALS, hexColor, PAINTS, TITLES, TRAILS } from '../../shared/
 import { ACHIEVEMENTS, seasonLabel, START_RATING } from '../../shared/progression';
 import type { Notice } from '../profile';
 import type { Game, Sortie } from '../game';
+import { AccountClient, AccountProblem, type Account } from '../net/account';
 import { Connection, serverStatus, serverUrl, type ConnectionHandlers } from '../net/connection';
 import { OnlineSession } from '../net/onlineSession';
 import { ACTIONS, DEFAULTS, saveSettings, type Action, type Settings } from '../settings';
 import { escapeHtml } from './combatHud';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const PANELS = ['menu', 'free', 'online', 'hangar', 'pilot', 'leaders', 'pause', 'lobby', 'results', 'matchmenu', 'settings'] as const;
+const PANELS = ['login', 'recovery', 'menu', 'free', 'online', 'hangar', 'pilot', 'leaders', 'pause', 'lobby', 'results', 'matchmenu', 'settings'] as const;
 type Panel = (typeof PANELS)[number];
 /** Panels that sit over a live flight or match. */
 const OVER_MATCH: Panel[] = ['pause', 'results', 'matchmenu'];
-const NAME_KEY = 'afterburner.callsign';
 
 const keyName = (code: string) =>
   code.replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'Shift').replace('Arrow', '↕ ').replace('↕ Up', '↑').replace('↕ Down', '↓').replace('↕ Left', '←').replace('↕ Right', '→');
 
-function stored(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type AuthMode = 'login' | 'register' | 'recover';
 
 export async function initMenu(game: Game): Promise<void> {
   const manifest = await loadManifest();
@@ -54,6 +49,12 @@ class Menus {
   private watchTimer = 0;
   private cheered = 0; // match whose result has been announced
   private generation = 0; // only the newest connection may drive the screens
+
+  // accounts
+  private account = new AccountClient();
+  private authMode: AuthMode = 'login';
+  private signedIn: (() => void) | null = null;
+  private authBusy = false;
 
   constructor(private game: Game, private manifest: Manifest) {}
 
@@ -149,12 +150,21 @@ class Menus {
     this.bindOffline();
     this.bindOnline();
     this.bindSettings();
+    this.bindAccount();
 
     this.progress(0.5, 'Loading aircraft');
     try {
       await this.game.setPreview(this.game.settings.aircraft, this.game.settings.paint);
     } catch (err) {
       this.status.textContent = `Could not load the aircraft: ${(err as Error).message}`;
+    }
+
+    // Everyone logs in (builds without a match server keep a local guest profile).
+    if (serverUrl()) {
+      this.progress(null);
+      await this.signIn();
+    } else {
+      this.game.profile.adoptGuest();
     }
     this.drawCard();
 
@@ -277,7 +287,7 @@ class Menus {
   }
 
   private callsign(): string {
-    return $<HTMLInputElement>('in-name').value.trim() || 'Pilot';
+    return this.game.profile.username ?? 'Pilot';
   }
 
   // ---- hangar -------------------------------------------------------------
@@ -436,22 +446,23 @@ class Menus {
 
   // ---- online -------------------------------------------------------------
 
-  private loadout(fromLobby = false): Loadout & { pilot: string } {
+  private loadout(fromLobby = false): Loadout & { token: string } {
     const c = this.game.profile.cosmetics;
     return {
-      name: $<HTMLInputElement>('in-name').value.trim(),
+      name: this.callsign(),
       aircraft: fromLobby ? $<HTMLSelectElement>('lobby-aircraft').value : this.game.settings.aircraft,
       paint: fromLobby ? $<HTMLSelectElement>('lobby-paint').value : this.game.settings.paint,
       decal: c.decal,
       trail: c.trail,
       title: c.title,
       banner: c.banner,
-      pilot: this.game.profile.pilot,
+      token: this.account.token ?? '',
     };
   }
 
   private openOnline(kind: 'quick' | 'private'): void {
     $('online-title').textContent = kind === 'quick' ? 'Play Online' : 'Private Match';
+    $('online-name').textContent = this.callsign();
     $('page-quick').hidden = kind !== 'quick';
     $('page-private').hidden = kind !== 'private';
     $('online-status').textContent = '';
@@ -496,24 +507,6 @@ class Menus {
   }
 
   private bindOnline(): void {
-    const name = $<HTMLInputElement>('in-name');
-    const keep = () => {
-      try {
-        localStorage.setItem(NAME_KEY, name.value);
-      } catch {
-        /* guest only */
-      }
-    };
-    name.value = stored(NAME_KEY);
-    if (!name.value) {
-      // a generated callsign sticks, since it is also the leaderboard name
-      name.value = `Pilot ${Math.floor(100 + Math.random() * 900)}`;
-      keep();
-    }
-    name.addEventListener('change', () => {
-      keep();
-      this.drawCard();
-    });
     const code = $<HTMLInputElement>('in-code');
     code.addEventListener('input', () => (code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '')));
 
@@ -549,7 +542,7 @@ class Menus {
         this.lobbyOptions();
         const l = this.loadout(true);
         void this.game.setPreview(l.aircraft, l.paint);
-        const { pilot: _, ...loadout } = l;
+        const { token: _, ...loadout } = l;
         this.connection?.loadout(loadout);
       });
     }
@@ -586,6 +579,11 @@ class Menus {
       status.textContent = '';
     } catch (err) {
       const message = (err as Error).message ?? '';
+      if (/log in to play/i.test(message)) {
+        this.joining = false;
+        await this.signOut('Your login has expired. Log in again.', false);
+        return;
+      }
       status.textContent = /not found|invalid|locked|4212|522/i.test(message)
         ? 'No open room with that code.'
         : `Could not connect: ${message || 'server unreachable'}`;
@@ -795,6 +793,10 @@ class Menus {
 
   private drawPilot(): void {
     const p = this.game.profile;
+    $('account-box').hidden = !p.username;
+    $('pilot-username').textContent = p.username ?? '';
+    $('delete-box').hidden = true;
+    $('account-status').textContent = '';
     const lv = p.level;
     const c = p.cosmetics;
     const banner = BANNERS[c.banner];
@@ -865,7 +867,7 @@ class Menus {
       const r = await fetch(`${url.replace(/^ws/, 'http')}/api/leaderboard`, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify({ pilot: this.game.profile.pilot }),
+        body: JSON.stringify({ token: this.account.token }),
         signal: AbortSignal.timeout(20000), // the server may be waking up
       });
       if (!r.ok) throw new Error(`server answered ${r.status}`);
@@ -903,6 +905,191 @@ class Menus {
     this.show('menu');
     void this.game.setPreview(this.game.settings.aircraft, this.game.settings.paint);
     this.status.textContent = reason;
+  }
+
+  // ---- accounts -------------------------------------------------------------
+
+  /** Shows the login screen until someone is signed in. */
+  private async signIn(): Promise<void> {
+    const done = new Promise<void>((resolve) => (this.signedIn = resolve));
+    this.setAuthMode('login');
+    this.show('login');
+    const status = $('auth-status');
+    // a saved session signs straight in; a sleeping server is given a minute
+    if (this.account.token) {
+      this.authBusy = true;
+      this.authForm(false);
+      status.className = 'ok';
+      status.textContent = 'Signing you in…';
+      for (let attempt = 0; attempt < 8 && this.signedIn && this.account.token; attempt++) {
+        try {
+          const account = await this.account.current();
+          if (account) this.adoptAccount(account);
+          break;
+        } catch (err) {
+          status.className = '';
+          status.textContent = `${(err as Error).message} Trying again…`;
+          await sleep(5000);
+        }
+      }
+      this.authBusy = false;
+      this.authForm(true);
+      if (this.signedIn) {
+        status.className = '';
+        if (status.textContent?.startsWith('Signing')) status.textContent = '';
+      }
+    }
+    await done;
+  }
+
+  private adoptAccount(account: Account): void {
+    const profile = this.game.profile;
+    profile.adopt(account);
+    profile.sink = (data, urgent) => this.account.save(data, urgent);
+    void profile.sync(true); // sends a copy that never reached the server, if there is one
+    $<HTMLInputElement>('auth-pass').value = $<HTMLInputElement>('auth-confirm').value = $<HTMLInputElement>('auth-code').value = '';
+    $('auth-status').textContent = '';
+    const resolve = this.signedIn;
+    this.signedIn = null;
+    resolve?.();
+  }
+
+  private authForm(enabled: boolean): void {
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLButtonElement>('#form-auth input, #form-auth button, #btn-forgot, .tabs button')) {
+      el.disabled = !enabled;
+    }
+  }
+
+  private setAuthMode(mode: AuthMode): void {
+    this.authMode = mode;
+    $('tab-login').setAttribute('aria-selected', String(mode === 'login'));
+    $('tab-register').setAttribute('aria-selected', String(mode === 'register'));
+    $('auth-title').textContent = { login: 'Log in', register: 'Create an account', recover: 'Reset your password' }[mode];
+    $('btn-auth').textContent = { login: 'Log in', register: 'Create account', recover: 'Set new password' }[mode];
+    $('auth-pass-label').textContent = mode === 'recover' ? 'New password' : 'Password';
+    $('auth-confirm-row').hidden = mode === 'login';
+    $('auth-code-row').hidden = mode !== 'recover';
+    $('btn-forgot').textContent = mode === 'recover' ? '‹ Back to log in' : 'Forgot your password?';
+    $<HTMLInputElement>('auth-pass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    $('auth-help').textContent = {
+      login: 'Log in to fly. Your level, unlocks and ranking are saved to your account.',
+      register: 'Pick a username (3–16 letters or numbers; others will see it) and a password of at least 8 characters. No email needed.',
+      recover: 'Enter the recovery code you saved when you created the account. You will get a new code afterwards.',
+    }[mode];
+    $('auth-status').textContent = '';
+  }
+
+  private bindAccount(): void {
+    $('tab-login').addEventListener('click', () => this.setAuthMode('login'));
+    $('tab-register').addEventListener('click', () => this.setAuthMode('register'));
+    $('btn-forgot').addEventListener('click', () => this.setAuthMode(this.authMode === 'recover' ? 'login' : 'recover'));
+    $('form-auth').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.submitAuth();
+    });
+    $<HTMLInputElement>('recovery-ok').addEventListener('change', (e) => {
+      $<HTMLButtonElement>('btn-recovery-done').disabled = !(e.target as HTMLInputElement).checked;
+    });
+
+    $('btn-logout').addEventListener('click', () => void this.signOut(''));
+    $('btn-delete-start').addEventListener('click', () => {
+      $('delete-box').hidden = false;
+      $<HTMLInputElement>('delete-pass').focus();
+    });
+    $('btn-delete-cancel').addEventListener('click', () => {
+      $('delete-box').hidden = true;
+      $<HTMLInputElement>('delete-pass').value = '';
+    });
+    $('btn-delete').addEventListener('click', async () => {
+      const status = $('account-status');
+      const pass = $<HTMLInputElement>('delete-pass');
+      status.textContent = 'Deleting…';
+      try {
+        await this.account.remove(pass.value);
+        pass.value = '';
+        $('delete-box').hidden = true;
+        this.game.profile.reset();
+        status.textContent = '';
+        await this.signOut('Your account was deleted.', false);
+      } catch (err) {
+        status.textContent = (err as Error).message;
+      }
+    });
+
+    // leaving the page: send any progress that has not been saved yet
+    addEventListener('pagehide', () => void this.game.profile.sync(true));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void this.game.profile.sync(true);
+    });
+  }
+
+  private async submitAuth(): Promise<void> {
+    if (this.authBusy) return;
+    const user = $<HTMLInputElement>('auth-user').value.trim();
+    const pass = $<HTMLInputElement>('auth-pass').value;
+    const status = $('auth-status');
+    status.className = '';
+    if (!user || !pass) {
+      status.textContent = 'Enter a username and a password.';
+      return;
+    }
+    if (this.authMode !== 'login' && pass !== $<HTMLInputElement>('auth-confirm').value) {
+      status.textContent = 'The two passwords do not match.';
+      return;
+    }
+    this.authBusy = true;
+    this.authForm(false);
+    status.className = 'ok';
+    status.textContent = 'Connecting…';
+    const slow = setTimeout(() => (status.textContent = 'Waking the server up: this can take up to a minute…'), 4000);
+    try {
+      if (this.authMode === 'login') {
+        this.adoptAccount((await this.account.login(user, pass)).account);
+      } else {
+        const r = this.authMode === 'register'
+          ? await this.account.register(user, pass, this.game.profile.guestProgress())
+          : await this.account.recover(user, $<HTMLInputElement>('auth-code').value, pass);
+        if (this.authMode === 'register') this.game.profile.forgetGuest();
+        clearTimeout(slow);
+        await this.showRecoveryCode(r.recoveryCode);
+        this.adoptAccount(r.account);
+      }
+    } catch (err) {
+      status.className = '';
+      status.textContent = err instanceof AccountProblem ? err.message : `Something went wrong: ${(err as Error).message}`;
+    } finally {
+      clearTimeout(slow);
+      this.authBusy = false;
+      this.authForm(true);
+    }
+  }
+
+  /** New accounts and password resets get a code; it is shown exactly once. */
+  private showRecoveryCode(code: string): Promise<void> {
+    $('recovery-code').textContent = code;
+    $<HTMLInputElement>('recovery-ok').checked = false;
+    $<HTMLButtonElement>('btn-recovery-done').disabled = true;
+    this.show('recovery');
+    return new Promise((resolve) => {
+      $('btn-recovery-done').addEventListener('click', () => {
+        $('recovery-code').textContent = '';
+        resolve();
+      }, { once: true });
+    });
+  }
+
+  /** Log out (or after the account was deleted), then wait for the next login. */
+  private async signOut(reason: string, tellServer = true): Promise<void> {
+    this.endOnline('');
+    if (tellServer) await this.game.profile.sync(true);
+    await this.account.logout(); // forgets the session here even if the server is unreachable
+    this.game.profile.reset();
+    this.game.profile.sink = null;
+    const waiting = this.signIn();
+    $('auth-status').textContent = reason;
+    await waiting;
+    this.drawCard();
+    this.show('menu');
   }
 
   // ---- settings -------------------------------------------------------------

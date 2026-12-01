@@ -10,3 +10,6 @@ services:
       # the address of the game site (no path, no trailing slash); change it if the game moves
       - key: ALLOWED_ORIGINS
         value: https://ratnersy68-glitch.github.io
+      # the Neon (Postgres) connection string: a secret, entered in Render's dashboard only
+      - key: DATABASE_URL
+        sync: false

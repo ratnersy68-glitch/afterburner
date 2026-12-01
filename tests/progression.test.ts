@@ -43,7 +43,9 @@ describe('progression rules', () => {
 describe('pilot profile', () => {
   it('pays bandit kills, unlocks by level and refuses locked items', () => {
     const p = new Profile();
-    expect(p.pilot).toMatch(/^[0-9a-f]{32}$/);
+    p.adopt({ id: 'acc-1', username: 'Tester', profile: {} });
+    expect(p.pilot).toBe('acc-1');
+    expect(p.username).toBe('Tester');
     expect(p.setCosmetic('trail', 'gold')).toBe(false);
     const seen: string[] = [];
     p.onNotice = (n) => seen.push(n.text);
@@ -59,11 +61,56 @@ describe('pilot profile', () => {
 
   it('awards a won match with its achievements once', () => {
     const p = new Profile();
+    p.adoptGuest();
     const first = p.finishedMatch({ won: true, draw: false, forfeit: false, kills: 3, deaths: 0, damage: 300 }, true);
     expect(first.notices.map((n) => n.text)).toEqual(expect.arrayContaining(['Achievement: First Victory', 'Achievement: Untouchable', 'Achievement: Last Pilot Flying']));
     const second = p.finishedMatch({ won: true, draw: false, forfeit: false, kills: 3, deaths: 0, damage: 300 }, true);
     expect(second.notices.filter((n) => n.kind === 'achievement')).toHaveLength(0);
     expect(p.stats.wins).toBe(2);
+  });
+});
+
+describe('saving to the account', () => {
+  it('sends changes through the sink, batches them, and keeps the newer copy', async () => {
+    const sent: number[] = [];
+    const p = new Profile();
+    p.adopt({ id: 'acc-2', username: 'Saver', profile: { xp: 100, updated: 5 } });
+    expect(p.xp).toBe(100);
+    p.sink = async (data) => {
+      sent.push(data.xp);
+    };
+    p.addXp(50, 'test');
+    p.flush(); // first background save goes out
+    await Promise.resolve();
+    p.addXp(25, 'test');
+    p.flush(); // within ten seconds of the last: held back
+    await Promise.resolve();
+    expect(sent).toEqual([150]);
+    p.save(true); // urgent: goes now
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toEqual([150, 175]);
+    // a failed save keeps trying: the server copy is older, so the local one wins on the next login
+    p.sink = async () => {
+      throw new Error('offline');
+    };
+    p.addXp(10, 'test');
+    p.save(true);
+    await new Promise((r) => setTimeout(r, 0));
+    const again = new Profile();
+    again.adopt({ id: 'acc-2', username: 'Saver', profile: { xp: 175, updated: 6 } });
+    // node has no localStorage, so there is no local copy here: the server's wins
+    expect(again.xp).toBe(175);
+  });
+
+  it('cleans any profile the server is handed', async () => {
+    const { sanitizeProfile } = await import('../shared/profileData');
+    const clean = sanitizeProfile({ xp: -5, stats: { kills: 1e12, hacks: 3 }, achievements: { first: 1, fake: 2 }, maps: ['city', 'moon'], cosmetics: { trail: 'gold', banner: 'x' } });
+    expect(clean.xp).toBe(0);
+    expect(clean.stats.kills).toBe(10_000_000);
+    expect(clean.stats).not.toHaveProperty('hacks');
+    expect(Object.keys(clean.achievements)).toEqual(['first']);
+    expect(clean.maps).toEqual(['city']);
+    expect(clean.cosmetics).toEqual({ decal: 'none', trail: 'gold', title: 'none', banner: 'navy' });
   });
 });
 

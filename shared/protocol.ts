@@ -8,7 +8,7 @@ import type { Controls, FlightState } from './flight';
 import type { RankName } from './progression';
 import { isMapId, type MapId } from './terrain';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2; // 2: accounts (joining needs a login token)
 export const ROOM_QUICK = 'quick';
 export const ROOM_PRIVATE = 'private';
 export const SNAPSHOT_EVERY = 2; // simulation ticks (30 Hz)

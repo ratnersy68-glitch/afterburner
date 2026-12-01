@@ -98,9 +98,28 @@ choose one. Only the map in use is built.
   profile banners. Some titles come from achievements instead.
 - **14 achievements**, e.g. Ace Hunter, Untouchable, Canyon Runner (15 s within 150 m of the ground
   in Deadman's Canyon), Globetrotter (all four maps).
-- Progress lives in this browser's storage, with a random guest pilot id; there are no accounts.
-  Clearing site data starts a new pilot. Unlocks are checked in the browser only: since they are
-  cosmetic, a modified client could show a locked paint but gain nothing.
+- Progress is saved to the pilot's **account** (below). Unlocks are checked in the browser only:
+  since they are cosmetic, a modified client could show a locked paint but gain nothing.
+
+## Accounts
+
+- **Everyone logs in before playing:** username (3-16 letters, numbers, `-`, `_`; shown to other
+  players) and a password of at least 8 characters. No email is collected.
+- At sign-up, and after every password reset, the game shows a one-time **recovery code**. It is
+  the only way to reset a forgotten password.
+- Progress (level, XP, unlocks, achievements, stats) is saved to the account: right after each
+  match, every ten seconds while it changes, and when the page closes. A copy stays in the browser,
+  so a save that fails is sent again at the next login. Graphics and key settings stay per computer.
+- A guest's existing progress in that browser carries into the account created there.
+- Pilot Profile has **Log out** and **Delete account** (needs the password; removes progress and
+  ranking).
+- Server side (`server/accounts.ts`): passwords and recovery codes are stored as scrypt hashes,
+  sessions as SHA-256 hashes of random 90-day tokens. Login and reset attempts are rate-limited
+  per network and per username. Tokens travel in request bodies, never in URLs.
+- Storage (`server/db.ts`): Postgres when `DATABASE_URL` is set (production: Neon), otherwise a
+  JSON file for development (`data/accounts.json`). The Docker image refuses to start without a
+  database so accounts can never silently vanish on a restart.
+- Builds without a match server (no `VITE_SERVER_URL`) skip login and keep a local guest profile.
 
 ## How online play works
 
@@ -116,9 +135,8 @@ choose one. Only the map in use is built.
   Legend 1600. Seasons follow calendar quarters; a new season eases each rating halfway back to 1000.
   Leaving a match counts as a loss. Private matches are never rated.
 - **Leaderboard:** `POST /api/leaderboard` on the match server (top 50 this season, plus your row).
-  The pilot id travels in the request body, never in a URL, and is never shown to other players.
-  Records are one JSON file written atomically; fine for a class or club, not for thousands of players.
-- Nothing stops one person from rating two browsers against each other. Treat the leaderboard as
+  Ratings belong to accounts and are stored in the database.
+- Nothing stops one person from rating two accounts against each other. Treat the leaderboard as
   friendly, not as anti-cheat-grade.
 
 - **Internet limits** (`server/guard.ts`): only pages listed in `ALLOWED_ORIGINS` may matchmake or
@@ -128,7 +146,7 @@ choose one. Only the map in use is built.
   out rather than stopping a determined script. `GET /api/status` tells any page whether it is
   allowed, so a game on the wrong site explains why online play is unavailable.
 
-Not built: Squadron 2v2/4v4, accounts, a word filter for callsigns.
+Not built: Squadron 2v2/4v4, a word filter for usernames, email-based password reset.
 
 ## Layout
 

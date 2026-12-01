@@ -54,6 +54,36 @@
   </div>
   <div id="fade"></div>
 
+  <section id="login" class="panel" hidden>
+    <header>
+      <h1>AFTERBURNER</h1>
+      <p>Two pilots. One sky. One winner.</p>
+    </header>
+    <div class="tabs" role="tablist">
+      <button id="tab-login" role="tab" aria-selected="true">Log in</button>
+      <button id="tab-register" role="tab" aria-selected="false">Create account</button>
+    </div>
+    <h2 id="auth-title">Log in</h2>
+    <form id="form-auth" novalidate>
+      <label class="field">Username <input id="auth-user" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off" /></label>
+      <label class="field" id="auth-code-row" hidden>Recovery code <input id="auth-code" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" /></label>
+      <label class="field"><span id="auth-pass-label">Password</span> <input id="auth-pass" type="password" autocomplete="current-password" maxlength="128" /></label>
+      <label class="field" id="auth-confirm-row" hidden>Confirm password <input id="auth-confirm" type="password" autocomplete="new-password" maxlength="128" /></label>
+      <button id="btn-auth" class="primary" type="submit">Log in</button>
+    </form>
+    <button id="btn-forgot" class="link" type="button">Forgot your password?</button>
+    <p id="auth-help" class="help"></p>
+    <p id="auth-status" role="status"></p>
+  </section>
+
+  <section id="recovery" class="panel" hidden>
+    <h2>Save your recovery code</h2>
+    <p class="help">If you ever forget your password, this code is the only way back into your account. Write it down or take a photo now: it will not be shown again.</p>
+    <output id="recovery-code" class="code-big"></output>
+    <label class="check"><input id="recovery-ok" type="checkbox" /> I have saved my recovery code</label>
+    <button id="btn-recovery-done" class="primary" disabled>Continue</button>
+  </section>
+
   <main id="menu" class="panel" hidden>
     <header>
       <h1>AFTERBURNER</h1>
@@ -99,7 +129,7 @@
     <button class="back" data-back>‹ Main menu</button>
     <h2 id="online-title">Play Online</h2>
     <p id="net-status" class="net" role="status">Checking server…</p>
-    <label class="field">Callsign <input id="in-name" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+    <p class="help">Flying as <b id="online-name"></b></p>
     <div id="page-quick" class="page">
       <p class="help">Ranked 1v1: paired with the next pilot looking for a match. First to 3 eliminations, 3 minutes, on a random map. Wins and losses move your rating.</p>
       <button id="btn-quick" class="primary" data-net>Find a match</button>
@@ -154,7 +184,18 @@
     <div id="pilot-banners" class="chips" role="radiogroup" aria-label="Banner"></div>
     <h3>Achievements <small id="pilot-ach-count"></small></h3>
     <ul id="pilot-achievements" class="achievements"></ul>
-    <p class="help">Unlocks are cosmetic: every aircraft and weapon is open to everyone. Progress is saved in this browser.</p>
+    <div id="account-box">
+      <h3>Account</h3>
+      <p class="help">Logged in as <b id="pilot-username"></b>. Your progress is saved to your account, so it follows you to any computer.</p>
+      <div class="row"><button id="btn-logout">Log out</button><button id="btn-delete-start">Delete account</button></div>
+      <div id="delete-box" hidden>
+        <p class="help">This permanently deletes your account, your progress and your ranking. It cannot be undone.</p>
+        <label class="field">Password <input id="delete-pass" type="password" autocomplete="current-password" maxlength="128" /></label>
+        <div class="row"><button id="btn-delete">Delete forever</button><button id="btn-delete-cancel">Cancel</button></div>
+      </div>
+      <p id="account-status" role="status"></p>
+    </div>
+    <p class="help">Unlocks are cosmetic: every aircraft and weapon is open to everyone.</p>
   </section>
 
   <section id="leaders" class="panel wide" hidden>

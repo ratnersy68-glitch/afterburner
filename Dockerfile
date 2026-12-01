@@ -13,7 +13,9 @@ RUN npm run server:build
 
 FROM node:24-slim
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567 DATA_FILE=/data/pilots.json
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567 DATA_FILE=/data/accounts.json
+# accounts must survive restarts: refuse to start without DATABASE_URL (unset this to use DATA_FILE with a volume)
+ENV REQUIRE_DATABASE=1
 # only this game site may use the server; a value set on the host (e.g. Render) overrides it
 ENV ALLOWED_ORIGINS=https://ratnersy68-glitch.github.io
 COPY package.json package-lock.json ./

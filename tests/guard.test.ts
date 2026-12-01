@@ -30,11 +30,18 @@ const PORT = 2900 + Math.floor(Math.random() * 90);
 const HTTP = `http://127.0.0.1:${PORT}`;
 const GOOD = 'https://game.example';
 let server: Server;
+let token = '';
 
 beforeAll(async () => {
   server = await startServer(PORT, '127.0.0.1', {
     guard: { ...guardFromEnv({ ALLOWED_ORIGINS: GOOD }), createPerMinute: 3, maxRooms: 3 },
   });
+  const r = await fetch(`${HTTP}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', Origin: GOOD },
+    body: JSON.stringify({ username: 'guardtest', password: 'long enough' }),
+  });
+  token = (await r.json()).token;
 });
 afterAll(async () => {
   await server.gracefullyShutdown(false);
@@ -44,7 +51,7 @@ const matchmake = (method: string, room: string, origin: string) =>
   fetch(`${HTTP}/matchmake/${method}/${room}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify({ name: 'T' }),
+    body: JSON.stringify({ name: 'T', token }),
   });
 
 describe('internet-facing server', () => {
@@ -67,9 +74,25 @@ describe('internet-facing server', () => {
     expect(status).toBe(403);
   });
 
+  it('refuses account requests from other sites and matchmaking without a login', async () => {
+    const r = await fetch(`${HTTP}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: 'https://evil.example' },
+      body: JSON.stringify({ username: 'guardtest', password: 'long enough' }),
+    });
+    expect(r.status).toBe(403);
+    const anonymous = await fetch(`${HTTP}/matchmake/joinOrCreate/quick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: GOOD },
+      body: JSON.stringify({ name: 'T' }),
+    });
+    expect(anonymous.ok).toBe(false);
+    expect(await anonymous.text()).toMatch(/log in/i);
+  });
+
   it('tells any page whether it may play, so a misdeployed game can say why not', async () => {
     const ask = async (origin: string) => (await fetch(`${HTTP}/api/status`, { headers: { Origin: origin } })).json();
-    expect(await ask(GOOD)).toMatchObject({ ok: true, allowed: true, protocol: 1 });
+    expect(await ask(GOOD)).toMatchObject({ ok: true, allowed: true, protocol: 2, storage: 'memory' });
     expect(await ask('https://evil.example')).toMatchObject({ ok: true, allowed: false });
   });
 

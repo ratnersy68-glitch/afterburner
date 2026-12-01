@@ -1,33 +1,20 @@
-// The pilot's career on this browser: XP, level, unlocks, achievements and the
-// guest id that ties online results to the leaderboard. No account needed.
+// The pilot's career: XP, level, unlocks and achievements. It belongs to the
+// logged-in account and is saved to the server; a copy stays in this browser so
+// nothing is lost if a save fails. Builds without a match server keep a local
+// guest profile instead.
 import type { Difficulty } from '../shared/ai';
-import { BANNERS, DECALS, PAINTS, TITLES, TRAILS, type Cosmetics } from '../shared/cosmetics';
+import { BANNERS, DECALS, PAINTS, TITLES, TRAILS } from '../shared/cosmetics';
+import { freshProfile, sanitizeProfile, type ProfileData, type Stats } from '../shared/profileData';
 import { ACHIEVEMENTS, BOT_KILL_XP, levelFor, matchXp, type MatchOutcome } from '../shared/progression';
 import { MAP_IDS, type MapId } from '../shared/terrain';
 
-const KEY = 'afterburner.profile.v1';
+export type { Stats };
 
-export interface Stats {
-  kills: number;
-  deaths: number;
-  gunKills: number;
-  missileKills: number;
-  decoys: number;
-  matches: number;
-  wins: number;
-  bestStreak: number;
-}
-
-interface Saved {
-  pilot: string;
-  xp: number;
-  cosmetics: Omit<Cosmetics, 'paint'>;
-  stats: Stats;
-  maps: MapId[];
-  achievements: Record<string, number>; // id -> when
-  canyonSeconds: number;
-  ranked: RankedView | null; // last rating seen from the server
-}
+const GUEST_KEY = 'afterburner.profile.v1';
+const cacheKey = (id: string) => `afterburner.profile.${id}`;
+const rankedKey = (id: string) => `afterburner.ranked.${id}`;
+/** Background saves at most this often; match results and leaving the page save at once. */
+const SYNC_EVERY = 10_000;
 
 export interface RankedView {
   rating: number;
@@ -46,54 +33,85 @@ const TABLES: Record<Table, Record<string, { label: string; level?: number; achi
   paint: PAINTS, decal: DECALS, trail: TRAILS, title: TITLES, banner: BANNERS,
 };
 
-function newPilotId(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+function read(key: string): unknown {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
 
-function fresh(): Saved {
-  return {
-    pilot: newPilotId(),
-    xp: 0,
-    cosmetics: { decal: 'none', trail: 'white', title: 'none', banner: 'navy' },
-    stats: { kills: 0, deaths: 0, gunKills: 0, missileKills: 0, decoys: 0, matches: 0, wins: 0, bestStreak: 0 },
-    maps: [],
-    achievements: {},
-    canyonSeconds: 0,
-    ranked: null,
-  };
+function write(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage blocked: the server copy still counts */
+  }
 }
 
 export class Profile {
-  private data: Saved;
+  private data: ProfileData = freshProfile();
+  private owner: { id: string; username: string } | null = null;
+  private rankedView: RankedView | null = null;
   private streak = 0;
-  private dirty = false;
+  private unsynced = false;
+  private lastSync = 0;
+  private syncing = false;
   /** Shown as toasts during play. */
   onNotice: (n: Notice) => void = () => {};
+  /** Sends the profile to the account on the server (set by the menu). */
+  sink: ((data: ProfileData, urgent: boolean) => Promise<void>) | null = null;
 
-  constructor() {
-    let saved: Partial<Saved> = {};
-    try {
-      saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    } catch {
-      /* storage blocked: a fresh profile for this visit */
-    }
-    const base = fresh();
-    this.data = {
-      ...base,
-      ...saved,
-      cosmetics: { ...base.cosmetics, ...saved.cosmetics },
-      stats: { ...base.stats, ...saved.stats },
-      achievements: { ...saved.achievements },
-      maps: Array.isArray(saved.maps) ? saved.maps.filter((m) => MAP_IDS.includes(m)) : [],
-    };
-    if (!/^[0-9a-f]{32}$/.test(this.data.pilot)) this.data.pilot = base.pilot;
-    this.save();
+  /** Load the career of the account that just logged in. */
+  adopt(account: { id: string; username: string; profile: unknown }): void {
+    const server = sanitizeProfile(account.profile);
+    const local = read(cacheKey(account.id));
+    const mine = local ? sanitizeProfile(local) : null;
+    this.owner = { id: account.id, username: account.username };
+    // a newer copy here means a save never reached the server: send it again
+    this.data = mine && mine.updated > server.updated ? mine : server;
+    this.unsynced = this.data !== server;
+    this.rankedView = (read(rankedKey(account.id)) as RankedView | null) ?? null;
+    this.streak = 0;
+    write(cacheKey(account.id), this.data);
   }
 
+  /** Builds without a server: a guest career in this browser only. */
+  adoptGuest(): void {
+    this.owner = null;
+    this.data = sanitizeProfile(read(GUEST_KEY));
+    this.rankedView = null;
+  }
+
+  /** Progress a guest made before creating an account, to carry into it (once). */
+  guestProgress(): ProfileData | null {
+    const guest = read(GUEST_KEY);
+    if (!guest) return null;
+    const data = sanitizeProfile(guest);
+    return data.xp > 0 || Object.keys(data.achievements).length ? data : null;
+  }
+
+  forgetGuest(): void {
+    write(GUEST_KEY, null);
+  }
+
+  /** After logging out: nothing of the previous pilot stays in memory. */
+  reset(): void {
+    this.owner = null;
+    this.data = freshProfile();
+    this.rankedView = null;
+    this.unsynced = false;
+  }
+
+  get username(): string | null {
+    return this.owner?.username ?? null;
+  }
+
+  /** The account id (ranked records belong to it), or '' for a guest. */
   get pilot(): string {
-    return this.data.pilot;
+    return this.owner?.id ?? '';
   }
 
   get xp(): number {
@@ -108,35 +126,57 @@ export class Profile {
     return this.data.stats;
   }
 
-  get cosmetics(): Readonly<Saved['cosmetics']> {
+  get cosmetics(): Readonly<ProfileData['cosmetics']> {
     return this.data.cosmetics;
   }
 
   get ranked(): RankedView | null {
-    return this.data.ranked;
+    return this.rankedView;
   }
 
   setRanked(r: RankedView | null): void {
-    this.data.ranked = r;
-    this.save();
+    this.rankedView = r;
+    if (this.owner) write(rankedKey(this.owner.id), r);
   }
 
   get achievements(): Readonly<Record<string, number>> {
     return this.data.achievements;
   }
 
-  save(): void {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
-    } catch {
-      /* this visit only */
-    }
-    this.dirty = false;
+  /** Something changed: keep it here at once, send it to the server soon. */
+  save(urgent = false): void {
+    this.data.updated = Date.now();
+    if (this.owner) write(cacheKey(this.owner.id), this.data);
+    else write(GUEST_KEY, this.data);
+    this.unsynced = !!this.owner;
+    if (urgent) void this.sync(true);
   }
 
-  /** Save at most once a second while flying. */
+  private dirty = false;
+
+  /** Called about once a second while playing. */
   flush(): void {
-    if (this.dirty) this.save();
+    if (this.dirty) {
+      this.dirty = false;
+      this.save();
+    }
+    if (this.unsynced && Date.now() - this.lastSync > SYNC_EVERY) void this.sync(false);
+  }
+
+  /** Send now (match over, leaving the page, logging out). */
+  async sync(urgent = true): Promise<void> {
+    if (!this.owner || !this.sink || !this.unsynced || this.syncing) return;
+    this.syncing = true;
+    this.lastSync = Date.now();
+    const sent = this.data.updated;
+    try {
+      await this.sink(structuredClone(this.data), urgent);
+      if (this.data.updated === sent) this.unsynced = false;
+    } catch {
+      /* stays unsynced; the next flush tries again */
+    } finally {
+      this.syncing = false;
+    }
   }
 
   /** Whether an item is unlocked, and if not, what it takes. */
@@ -261,7 +301,7 @@ export class Profile {
     if (o.won && o.deaths === 0 && !o.forfeit) notices.push(...this.achieve('untouchable'));
     if (o.won && sudden && !o.forfeit) notices.push(...this.achieve('sudden'));
     if (s.matches >= 10) notices.push(...this.achieve('veteran'));
-    this.save();
+    this.save(true); // a finished match is saved to the account straight away
     return { items, notices };
   }
 }

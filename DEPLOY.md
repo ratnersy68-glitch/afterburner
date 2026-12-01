@@ -58,7 +58,22 @@ The repository includes the original model files in `assets-src/` (36 MB). The m
 licensed CC-BY-NC-SA 4.0: sharing them is allowed for non-commercial use, with credit, under the same
 licence. A school site is fine; selling the game is not, unless the missiles are replaced.
 
-## 2. Match server on Render
+## 2. Account database on Neon
+
+Accounts need a database that survives restarts (Render's free server loses its files).
+
+1. On **https://neon.tech**, sign up (Sign in with GitHub works) and create a project, e.g.
+   `afterburner`. Pick a region close to the Render server (Render's default is Oregon, US West).
+2. On the project dashboard, click **Connect** and copy the connection string. It starts with
+   `postgresql://` and contains a password: **treat it like one**. Don't paste it into chats or
+   commit it.
+3. On Render, open the match server → **Environment** → add `DATABASE_URL` with that string →
+   **Save, rebuild and deploy**. The server creates its tables itself on first start.
+
+Check it: `https://SERVER/api/status` shows `"storage":"postgres"`. The Docker image refuses to
+start without `DATABASE_URL` (the deploy fails with "DATABASE_URL is not set" in Render's logs).
+
+## 2b. Match server on Render
 
 1. On render.com: **New → Blueprint**, pick the `afterburner` repository. Render reads `render.yaml`.
 2. It asks for **ALLOWED_ORIGINS**. Enter the address the game will have, without a path:
@@ -167,16 +182,19 @@ and asks them to reload.
 |---|---|---|
 | server | `ALLOWED_ORIGINS` | comma-separated game addresses allowed to play online, e.g. `https://YOU.github.io`. Unset = any site (fine for testing only) |
 | server | `PORT`, `HOST` | listening address (Render sets `PORT`; the Docker image uses `0.0.0.0`) |
-| server | `DATA_FILE` | ranked records file (Docker: `/data/pilots.json`) |
+| server | `DATABASE_URL` | Postgres connection string for accounts and rankings (secret; set in the host's dashboard) |
+| server | `REQUIRE_DATABASE` | set in the Docker image: refuse to start without `DATABASE_URL` |
+| server | `DATA_FILE` | development only: accounts file when there is no database |
 | server | `MAX_ROOMS` | rooms open at once, default 400 |
 | game build | `VITE_SERVER_URL` | `wss://` address of the match server; unset = offline-only build |
 
 ## Known limits
 
-- **Callsigns are free text** and appear on the leaderboard. There is no word filter. To remove an
-  entry, stop the server and delete it from the records file (on Render's free plan, a redeploy
-  clears everything).
+- **Usernames are free text** (letters and numbers) and appear to other players and on the
+  leaderboard. There is no word filter. To remove an account, delete its row from the `accounts`
+  table in Neon's SQL editor (its sessions and ranking go with it).
 - **Ranks can be gamed:** one person can play two browsers against each other.
-- **Guest identity:** a player who clears their browser data starts over; there are no accounts.
+- **Forgotten password and lost recovery code:** there is no email, so the account cannot be
+  recovered by the player. You can delete it in Neon so they can sign up again.
 - **Scale:** one server process with a JSON file. Fine for a class, a club or a school; not for
   thousands of players at once.

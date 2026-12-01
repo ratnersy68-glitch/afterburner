@@ -347,3 +347,17 @@ body.free-aim #view { cursor: crosshair; }
   .meta { right: 14px; bottom: 12px; font-size: 10px; }
   .hint { bottom: 4px; font-size: 10px; }
 }
+
+/* ---- login ------------------------------------------------------------------ */
+.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 9px; }
+.tabs button[aria-selected="true"] { border-bottom-color: var(--blue); color: var(--white); }
+.tabs button[aria-selected="false"] { color: var(--dim); }
+#form-auth { display: flex; flex-direction: column; gap: 11px; }
+button.link { background: none; border: 0; padding: 2px 0; text-transform: none; letter-spacing: 0; color: var(--blue); align-self: flex-start; font-size: 12px; }
+button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+#auth-status, #account-status { color: var(--orange); font-size: 12px; min-height: 1.2em; }
+#auth-status.ok { color: var(--blue); }
+.code-big { font: 600 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.12em; text-align: center; padding: 14px; border: 1px solid var(--blue); color: var(--white); user-select: all; }
+#account-box { display: flex; flex-direction: column; gap: 8px; }
+#delete-box { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--orange); padding: 10px; }

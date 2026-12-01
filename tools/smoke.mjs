@@ -91,20 +91,20 @@ await check('allowed origins', async () => {
   else fail(`the game site ${game.origin} is not in ALLOWED_ORIGINS (server allowed: ${allowed})`);
 });
 
-await check('online join', async () => {
-  const room = await new Client(server).joinOrCreate('quick', { name: 'Smoke test' });
-  const info = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('no lobby message within 10 s')), 10_000);
-    room.onMessage('room', (m) => {
-      clearTimeout(timer);
-      resolve(m);
-    });
-    room.onMessage('pong', () => {});
-    room.onMessage('snap', () => {});
-    room.send('hello');
-  });
-  await room.leave();
-  pass(`joined a quick match lobby over WebSocket (map: ${info.rules.map}) and left`);
+await check('accounts', async () => {
+  const status = await (await get(`${http}/api/status`)).json();
+  if (status.storage === 'postgres') pass('accounts are kept in the database');
+  else fail(`accounts are kept in ${status.storage} and would be lost on restart: set DATABASE_URL`);
+  // joining without a login must be refused (this check creates no account)
+  const room = await new Client(server).joinOrCreate('quick', { name: 'Smoke test' }).then(
+    (r) => r,
+    (err) => err,
+  );
+  if (room instanceof Error && /log in/i.test(room.message)) pass('playing online needs a login');
+  else {
+    if (!(room instanceof Error)) await room.leave();
+    fail(`an anonymous join was not refused as expected (${room.message ?? 'it was accepted'})`);
+  }
 });
 
 console.log(failed ? `\n${failed} problem(s) found.` : '\nAll checks passed.');
