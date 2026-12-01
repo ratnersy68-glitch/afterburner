@@ -51,9 +51,11 @@ await check('models', async () => {
   const manifest = await (await get(new URL('models/manifest.json', game))).json();
   const first = manifest.aircraft?.[0];
   if (!first) throw new Error('manifest lists no aircraft');
-  const model = await get(new URL(`models/${first.model}`, game));
-  const size = Number(model.headers.get('content-length') ?? 0);
-  pass(`manifest and ${first.name} model load${size ? ` (${Math.round(size / 1024)} KB)` : ''}`);
+  // manifest paths are relative to the page; a real model starts with the bytes "glTF"
+  const model = await get(new URL(first.model, game));
+  const bytes = new Uint8Array(await model.arrayBuffer());
+  if (String.fromCharCode(...bytes.slice(0, 4)) !== 'glTF') throw new Error(`${first.model} is not a model file (got ${model.headers.get('content-type')})`);
+  pass(`manifest and ${first.name} model load (${Math.round(bytes.length / 1024)} KB)`);
 });
 
 await check('match server', async () => {
