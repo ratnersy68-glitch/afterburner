@@ -1,0 +1,12 @@
+# Render Blueprint for the match server (Dashboard > New > Blueprint > pick this repository).
+# The free plan sleeps when idle and has no disk: the leaderboard resets when it restarts.
+services:
+  - type: web
+    name: afterburner-server
+    runtime: docker
+    plan: free
+    healthCheckPath: /__healthcheck
+    envVars:
+      # the address of the game site, e.g. https://yourname.github.io (no path, no trailing slash)
+      - key: ALLOWED_ORIGINS
+        sync: false

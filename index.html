@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AFTERBURNER — Two pilots. One sky. One winner.</title>
+  <meta name="description" content="A browser fighter-jet game: online 1v1 dogfights, ranked play and offline free flight." />
+  <meta name="theme-color" content="#0b1423" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+</head>
+<body>
+  <noscript><p style="color:#e8eef6;padding:24px;font:16px system-ui">AFTERBURNER needs JavaScript and WebGL 2.</p></noscript>
+  <canvas id="view" tabindex="0"></canvas>
+
+  <div id="hud" hidden>
+    <div id="hud-nose" class="marker"></div>
+    <div id="hud-aim" class="marker"></div>
+    <div id="hud-horizon" class="marker"></div>
+    <div class="readout left"><label>Speed</label><output id="hud-speed">0</output><small>km/h</small></div>
+    <div class="readout right"><label>Altitude</label><output id="hud-alt">0</output><small>m</small></div>
+    <div class="heading"><label>HDG</label> <output id="hud-hdg">000</output></div>
+    <div class="throttle"><div class="bar"><i id="hud-thr"></i></div><label>THR</label><output id="hud-thr-text">0%</output></div>
+    <div class="boost"><label>Afterburner</label><div class="bar"><i id="hud-ab"></i></div></div>
+    <div class="meta"><span id="hud-cam">CHASE</span><span id="hud-fps" hidden></span></div>
+    <div id="hud-damage"></div>
+    <div id="hud-targets"></div>
+    <div id="hud-lead" class="marker" hidden></div>
+    <div id="hud-lock" class="marker" hidden></div>
+    <div id="hud-hit"></div>
+    <div id="hud-score" hidden></div>
+    <div id="hud-match" hidden><span data-a></span><span data-score></span><span data-b></span></div>
+    <div id="hud-net" hidden></div>
+    <div id="hud-count" role="status" hidden></div>
+    <div id="hud-feed" role="log"></div>
+    <canvas id="hud-radar" width="300" height="300" aria-label="Radar"></canvas>
+    <div class="vitals">
+      <div class="health"><label>Airframe</label><output id="hud-health-text">100</output><div class="bar"><i id="hud-health"></i></div></div>
+      <div id="hud-gun"><label>Cannon</label><div class="bar"><i id="hud-heat"></i></div></div>
+      <div class="stores"><label>Missiles</label><span id="hud-missiles" class="pips"></span></div>
+      <div class="stores"><label>Flares</label><span id="hud-flares" class="pips"></span></div>
+    </div>
+    <div id="hud-threat" role="alert"></div>
+    <div id="hud-board" hidden></div>
+    <div id="hud-warn" role="status"></div>
+    <div id="hud-message" role="status"></div>
+    <div class="hint"><span id="hud-steer" hidden>Steer: move the cursor away from the centre · </span>LMB cannon · RMB missile · F flares · Tab scores · C camera · Esc pause</div>
+    <div id="hud-focus" role="status" hidden>Click the game to take control</div>
+  </div>
+
+  <div id="loading">
+    <h1>AFTERBURNER</h1>
+    <div class="progress"><i id="loading-bar"></i></div>
+    <p id="loading-text" role="status">Starting…</p>
+  </div>
+  <div id="fade"></div>
+
+  <main id="menu" class="panel" hidden>
+    <header>
+      <h1>AFTERBURNER</h1>
+      <p>Two pilots. One sky. One winner.</p>
+    </header>
+    <nav class="menu-list">
+      <button data-go="quick">Play Online<small>Ranked 1v1 match</small></button>
+      <button data-go="private">Private Match<small>Play a friend with a room code</small></button>
+      <button data-go="free">Free Flight<small>Offline, with optional AI bandits</small></button>
+      <button data-go="hangar">Hangar<small>Choose aircraft, paint and markings</small></button>
+      <button data-go="pilot">Pilot Profile<small>Level, achievements, trails and titles</small></button>
+      <button data-go="leaders">Leaderboards<small>Ranked standings this season</small></button>
+      <button data-go="settings">Settings<small>Controls, graphics, sound</small></button>
+    </nav>
+    <button id="menu-pilot" class="card pilot-card" data-go="pilot"></button>
+    <button id="menu-aircraft" class="card" data-go="hangar"></button>
+    <p id="load-status" role="status"></p>
+    <p id="embed-note" class="help" hidden>Playing inside another page. For full screen and mouse capture, <a id="embed-link" href="./" target="_blank" rel="noopener">open AFTERBURNER in its own tab</a>.</p>
+    <div class="row"><button id="btn-fullscreen">Fullscreen</button></div>
+    <details><summary>Model credits</summary><ul id="credits"></ul></details>
+  </main>
+
+  <section id="free" class="panel" hidden>
+    <button class="back" data-back>‹ Main menu</button>
+    <h2>Free Flight</h2>
+    <label class="field">Map <select id="sel-free-map"></select></label>
+    <p id="free-map-note" class="help"></p>
+    <label class="field">Opponents
+      <select id="sel-bandits"><option value="0">None — free flight</option><option value="1" selected>1 AI bandit</option><option value="2">2 AI bandits</option><option value="3">3 AI bandits</option></select>
+    </label>
+    <label class="field">Difficulty
+      <select id="sel-difficulty"><option value="rookie" selected>Rookie</option><option value="veteran">Veteran</option><option value="ace">Ace</option></select>
+    </label>
+    <button id="btn-fly" class="primary">Take off</button>
+    <dl class="controls">
+      <dt>Mouse</dt><dd>Steer</dd><dt>W / S</dt><dd>Throttle</dd><dt>A / D</dt><dd>Roll</dd><dt>Q / E</dt><dd>Yaw</dd>
+      <dt>Shift</dt><dd>Afterburner</dd><dt>Left mouse</dt><dd>Cannon</dd><dt>Right mouse</dt><dd>Missile, once the enemy is locked</dd>
+      <dt>F</dt><dd>Flares</dd><dt>C</dt><dd>Camera</dd><dt>Esc</dt><dd>Pause</dd>
+    </dl>
+  </section>
+
+  <section id="online" class="panel" hidden>
+    <button class="back" data-back>‹ Main menu</button>
+    <h2 id="online-title">Play Online</h2>
+    <p id="net-status" class="net" role="status">Checking server…</p>
+    <label class="field">Callsign <input id="in-name" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+    <div id="page-quick" class="page">
+      <p class="help">Ranked 1v1: paired with the next pilot looking for a match. First to 3 eliminations, 3 minutes, on a random map. Wins and losses move your rating.</p>
+      <button id="btn-quick" class="primary" data-net>Find a match</button>
+    </div>
+    <div id="page-private" class="page">
+      <h3>Create a room</h3>
+      <label class="field">Mode <select id="sel-mode"><option value="dogfight">Dogfight</option><option value="sudden">Sudden death (one life)</option></select></label>
+      <label class="field">First to <select id="sel-kills"><option value="1">1 elimination</option><option value="3" selected>3 eliminations</option><option value="5">5 eliminations</option></select></label>
+      <label class="field">Time limit <select id="sel-minutes"><option value="3" selected>3 minutes</option><option value="5">5 minutes</option></select></label>
+      <label class="field">Map <select id="sel-map"></select></label>
+      <button id="btn-create" class="primary" data-net>Create room</button>
+      <h3>Join with a code</h3>
+      <input id="in-code" class="code" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false" aria-label="Room code" />
+      <div class="row"><button id="btn-join" data-net>Join</button><button id="btn-watch" data-net>Spectate</button></div>
+    </div>
+    <p id="online-status" role="status"></p>
+  </section>
+
+  <section id="hangar" hidden>
+    <div class="panel hangar-list">
+      <button class="back" data-back>‹ Main menu</button>
+      <h2>Hangar</h2>
+      <div id="hangar-aircraft" role="listbox" aria-label="Aircraft"></div>
+    </div>
+    <div class="panel hangar-info">
+      <h3 id="hangar-difficulty"></h3>
+      <p id="hangar-name"></p>
+      <div id="ratings"></div>
+      <h3>Paint</h3>
+      <div id="hangar-paints" role="radiogroup" aria-label="Paint scheme"></div>
+      <p id="hangar-paint-note" class="help"></p>
+      <h3>Tail markings</h3>
+      <div id="hangar-decals" class="chips" role="radiogroup" aria-label="Tail markings"></div>
+      <button id="btn-select" class="primary">Select aircraft</button>
+      <p class="help">Drag to rotate · scroll to zoom</p>
+      <p id="hangar-status" role="status"></p>
+    </div>
+  </section>
+
+  <section id="pilot" class="panel wide" hidden>
+    <button class="back" data-back>‹ Main menu</button>
+    <h2>Pilot Profile</h2>
+    <div id="pilot-card" class="pilot-banner"></div>
+    <div class="xpbar"><i id="pilot-xpbar"></i></div>
+    <p id="pilot-xp" class="help"></p>
+    <dl id="pilot-stats" class="stats"></dl>
+    <h3>Contrail colour</h3>
+    <div id="pilot-trails" class="chips" role="radiogroup" aria-label="Contrail colour"></div>
+    <h3>Title</h3>
+    <div id="pilot-titles" class="chips" role="radiogroup" aria-label="Title"></div>
+    <h3>Banner</h3>
+    <div id="pilot-banners" class="chips" role="radiogroup" aria-label="Banner"></div>
+    <h3>Achievements <small id="pilot-ach-count"></small></h3>
+    <ul id="pilot-achievements" class="achievements"></ul>
+    <p class="help">Unlocks are cosmetic: every aircraft and weapon is open to everyone. Progress is saved in this browser.</p>
+  </section>
+
+  <section id="leaders" class="panel wide" hidden>
+    <button class="back" data-back>‹ Main menu</button>
+    <h2>Leaderboards</h2>
+    <p id="leaders-season" class="help"></p>
+    <p id="leaders-status" role="status"></p>
+    <div id="leaders-you"></div>
+    <div id="leaders-table"></div>
+    <p class="help">Ranked 1v1 matches (Play Online) count. The first five are placement matches: you show as Cadet until they are done. Ratings ease halfway back to 1000 each new season.</p>
+  </section>
+
+  <section id="pause" class="panel" hidden>
+    <h2>Paused</h2>
+    <button id="btn-continue" class="primary">Resume</button>
+    <button id="btn-restart">Restart flight</button>
+    <button id="btn-pause-settings">Settings</button>
+    <button id="btn-quit">Quit to main menu</button>
+  </section>
+
+  <section id="lobby" class="panel" hidden>
+    <h2 id="lobby-title">Match lobby</h2>
+    <div id="lobby-code" hidden>
+      <p class="help">Friends join with this code</p>
+      <output id="lobby-code-value"></output>
+      <button id="btn-copy">Copy code</button>
+    </div>
+    <p id="lobby-rules" class="help"></p>
+    <div id="lobby-players"></div>
+    <label class="field">Aircraft <select id="lobby-aircraft"></select></label>
+    <label class="field">Paint <select id="lobby-paint"></select></label>
+    <button id="btn-ready" class="primary">Ready</button>
+    <button id="btn-leave-lobby">Leave</button>
+    <p id="lobby-status" role="status"></p>
+  </section>
+
+  <section id="results" class="panel" hidden>
+    <h2>Match over</h2>
+    <p id="result-title"></p>
+    <p id="result-score"></p>
+    <div id="result-table"></div>
+    <div id="result-career" hidden>
+      <div class="career-head"><span id="result-level"></span><span id="result-rank"></span></div>
+      <div class="xpbar"><i id="result-xpbar"></i></div>
+      <ul id="result-xp"></ul>
+    </div>
+    <button id="btn-rematch" class="primary">Rematch</button>
+    <button id="btn-results-hangar">Return to hangar</button>
+    <button id="btn-leave-results">Main menu</button>
+    <p id="result-status" role="status"></p>
+  </section>
+
+  <section id="matchmenu" class="panel" hidden>
+    <h2>Match in progress</h2>
+    <p class="help">The fight does not pause.</p>
+    <button id="btn-resume" class="primary">Resume</button>
+    <button id="btn-match-settings">Settings</button>
+    <button id="btn-leave-match">Leave match</button>
+  </section>
+
+  <section id="settings" class="panel" hidden>
+    <h2>Settings</h2>
+    <label class="field">Control scheme
+      <select id="set-mode"><option value="aim">Mouse aim</option><option value="stick">Direct stick</option></select>
+    </label>
+    <label class="field">Mouse sensitivity <input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" /></label>
+    <label class="check"><input id="set-invert" type="checkbox" /> Invert mouse and gamepad pitch</label>
+    <label class="check"><input id="set-assist" type="checkbox" /> Flight assistance (auto-level in direct stick)</label>
+    <label class="field">Camera distance <input id="set-distance" type="range" min="0.7" max="1.8" step="0.1" /></label>
+    <label class="field">Graphics
+      <select id="set-quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
+    </label>
+    <label class="field">Cloud density <input id="set-clouds" type="range" min="0.4" max="1.4" step="0.2" /></label>
+    <label class="check"><input id="set-dynres" type="checkbox" /> Dynamic resolution</label>
+    <label class="check"><input id="set-fps" type="checkbox" /> Show FPS counter</label>
+    <h3>Sound</h3>
+    <label class="field">Effects <input id="set-volume" type="range" min="0" max="1" step="0.1" /></label>
+    <label class="field">Engine and wind <input id="set-engine" type="range" min="0" max="1" step="0.1" /></label>
+    <label class="field">Music <input id="set-music" type="range" min="0" max="1" step="0.1" /></label>
+    <h3>Keys</h3>
+    <div id="keybinds"></div>
+    <p class="help">Gamepad: left stick pitch/roll · right stick yaw · triggers throttle · RB afterburner · A cannon · X missile · B flares · Y camera · Back scores · Start pause</p>
+    <div class="row"><button id="btn-back" class="primary">Back</button><button id="btn-defaults">Reset to defaults</button></div>
+  </section>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

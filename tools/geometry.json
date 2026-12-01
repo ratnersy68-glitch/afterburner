@@ -1,0 +1,275 @@
+{
+  "f14": {
+    "size": [
+      19.49,
+      4.53,
+      19.1
+    ],
+    "cockpit": [
+      0.0,
+      0.728,
+      -4.091
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -9.747,
+        -0.137,
+        4.557
+      ],
+      [
+        9.747,
+        -0.137,
+        4.557
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "Glass",
+      "GearUp",
+      "GearDown"
+    ],
+    "tris": 41243,
+    "lodTris": 5591
+  },
+  "f15": {
+    "size": [
+      13.05,
+      5.1,
+      19.4
+    ],
+    "cockpit": [
+      0.0,
+      0.533,
+      -4.217
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -6.524,
+        -0.757,
+        4.308
+      ],
+      [
+        6.524,
+        -0.757,
+        4.308
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "Glass",
+      "GearUp",
+      "GearDown"
+    ],
+    "tris": 41776,
+    "lodTris": 5310
+  },
+  "f16": {
+    "size": [
+      9.4,
+      4.59,
+      15.1
+    ],
+    "cockpit": [
+      0.0,
+      0.103,
+      -2.814
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -4.699,
+        -0.908,
+        3.656
+      ],
+      [
+        4.699,
+        -0.908,
+        3.656
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "Glass",
+      "GearUp",
+      "GearDown",
+      "Hardpoints"
+    ],
+    "tris": 30244,
+    "lodTris": 3422
+  },
+  "f18": {
+    "size": [
+      13.05,
+      4.07,
+      18.3
+    ],
+    "cockpit": [
+      0.0,
+      0.344,
+      -3.47
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -6.523,
+        -1.019,
+        1.407
+      ],
+      [
+        6.523,
+        -1.019,
+        1.407
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "HudGlass",
+      "GearUp",
+      "GearDown",
+      "Hardpoints"
+    ],
+    "tris": 45668,
+    "lodTris": 4280
+  },
+  "f22": {
+    "size": [
+      13.49,
+      4.04,
+      18.9
+    ],
+    "cockpit": [
+      0.0,
+      0.204,
+      -5.295
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -6.746,
+        -1.207,
+        3.589
+      ],
+      [
+        6.746,
+        -1.207,
+        3.589
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "Glass",
+      "GearUp",
+      "GearDown"
+    ],
+    "tris": 41052,
+    "lodTris": 5963
+  },
+  "f35": {
+    "size": [
+      13.13,
+      3.99,
+      15.7
+    ],
+    "cockpit": [
+      0.0,
+      0.306,
+      -4.447
+    ],
+    "hasCockpit": true,
+    "wingtips": [
+      [
+        -6.567,
+        -0.705,
+        3.768
+      ],
+      [
+        6.567,
+        -0.705,
+        3.768
+      ]
+    ],
+    "nodes": [
+      "Airframe",
+      "Canopy",
+      "Cockpit",
+      "Glass",
+      "GearUp",
+      "GearDown",
+      "Hardpoints"
+    ],
+    "tris": 41043,
+    "lodTris": 4334
+  },
+  "su30": {
+    "size": [
+      17.3,
+      4.32,
+      21.9
+    ],
+    "cockpit": [
+      0.0,
+      0.95,
+      -5.037
+    ],
+    "hasCockpit": false,
+    "wingtips": [
+      [
+        -8.652,
+        -1.013,
+        6.482
+      ],
+      [
+        8.652,
+        -1.013,
+        6.482
+      ]
+    ],
+    "nodes": [
+      "AircraftRoot"
+    ],
+    "tris": 13951,
+    "lodTris": 4882
+  },
+  "f15lp": {
+    "size": [
+      13.51,
+      4.15,
+      19.4
+    ],
+    "cockpit": [
+      0.0,
+      1.35,
+      -4.268
+    ],
+    "hasCockpit": false,
+    "wingtips": [
+      [
+        -6.755,
+        -0.994,
+        4.458
+      ],
+      [
+        6.755,
+        -0.908,
+        4.458
+      ]
+    ],
+    "nodes": [
+      "AircraftRoot"
+    ],
+    "tris": 668,
+    "lodTris": 233
+  }
+}

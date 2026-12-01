@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-server
+# ranked records written by a locally run match server
+data
+*.log
+.DS_Store
+# editor and assistant settings
+.claude
